@@ -1,9 +1,11 @@
 """Paper figures in the Traffic Injury Prevention format.
 
-The journal prints figures in one column (7.6 cm wide), in black and white, in Times New Roman, without gridlines,
-legend boxes or headings, and with the legend below the plot. This module draws Figures 2 to 5 of the paper in that
-format from the tables that ``analysis.py`` writes to the output folder, and exports each as a 600 dpi PNG and an EPS
-file. Figure 1 (a crop of an example report) is made with :func:`make_report_crop`.
+The journal asks for figures that fit one 7.6 cm column where possible, in Times New Roman, without gridlines, legend
+boxes or headings, with the legend above, below or inside the plot. Colour is free in the online version, but the print
+issue is black and white, so the colours here also differ clearly in lightness (checked as CIE L*) and stay readable in
+greyscale. Figures 3 to 5 are one column wide; the Sankey diagram (Figure 2) needs the full text width (16 cm) to keep
+all categories legible. Each figure is exported as a 600 dpi PNG and an EPS file. Figure 1 (a crop of an example report)
+is made with :func:`report_crop_figure`.
 
 The interactive README figures are drawn elsewhere and are not affected.
 """
@@ -18,17 +20,29 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from utils.labels import humanize_text
+from utils.sankey import build_sankey_figure
 
 FONT = 'Times New Roman'
-WIDTH_CM = 7.6
+COLUMN_CM = 7.6
+PAGE_CM = 16.0
 DPI = 600
-# The layout is drawn 360 px wide and scaled on export, so 1 pt at print size is 360 / 216 px.
-WIDTH_PX = 360
-PT = WIDTH_PX / (WIDTH_CM / 2.54 * 72)
+# Layout px per cm at print size; figures are drawn at this scale and multiplied up on export.
+PX_PER_CM = 360 / COLUMN_CM
+PT = PX_PER_CM * 2.54 / 72  # px per point
 BASE_PT = 8
 SMALL_PT = 7
 BLACK = '#000000'
-GREYS = {'black': '#1a1a1a', 'dark': '#4d4d4d', 'mid': '#8c8c8c', 'light': '#cfcfcf', 'white': '#ffffff'}
+AXIS = '#333333'
+OUTLINE = '#666666'
+
+# Attribution colours, shared by Figures 2 and 4. CIE L*: 77, 38, 63, 87, so they also separate in greyscale.
+OTHER_ROAD_USER = '#92c5de'
+AV = '#b2182b'
+ENVIRONMENT = '#e08214'
+OTHER = '#d9d9d9'
+# Figure 3 and 5 colours. L*: 42 (blue) and 80 (light orange).
+BLUE = '#2166ac'
+LIGHT_ORANGE = '#fdb863'
 
 BLIND_SPOT_LABELS = {
     'v1_lane': 'AV lane',
@@ -47,10 +61,10 @@ BLIND_SPOT_LABELS = {
     'v2_damage_desc': 'Other party damage description',
 }
 ATTRIBUTION = [
-    ('other_road_user', 'Other road user', GREYS['light']),
-    ('AV_primary', 'AV', GREYS['black']),
-    ('environment_or_conditions', 'Environment', GREYS['mid']),
-    ('unclear', 'Unclear', GREYS['white']),
+    ('other_road_user', 'Other road user', OTHER_ROAD_USER),
+    ('AV_primary', 'AV', AV),
+    ('environment_or_conditions', 'Environment', ENVIRONMENT),
+    ('unclear', 'Unclear', '#ffffff'),
 ]
 
 
@@ -60,12 +74,12 @@ def px(points: float) -> float:
     return points * PT
 
 
-def height_px(height_cm: float) -> int:
-    return round(height_cm / WIDTH_CM * WIDTH_PX)
+def cm(length_cm: float) -> int:
+    return round(length_cm * PX_PER_CM)
 
 
 def wrap(text: str, width: int = 22) -> str:
-    """Breaks a label into lines of at most ``width`` characters for the narrow column."""
+    """Breaks a label into lines of at most ``width`` characters."""
 
     words, lines, line = text.split(), [], ''
     for word in words:
@@ -82,31 +96,36 @@ def scenario_label(value: str) -> str:
     return humanize_text(value).replace('Av ', 'AV ')
 
 
-def journal_layout(fig: go.Figure, height_cm: float, *, legend: bool = False, bottom_px: float = 30) -> go.Figure:
-    """Applies the journal style: Times New Roman, white background, no gridlines or headings."""
+def journal_layout(fig: go.Figure, height_cm: float, *, width_cm: float = COLUMN_CM, legend: bool = False) -> go.Figure:
+    """Applies the journal style: Times New Roman, white background, thin axes, no gridlines or headings."""
 
     fig.update_layout(
-        width=WIDTH_PX,
-        height=height_px(height_cm),
+        width=cm(width_cm),
+        height=cm(height_cm),
         template='simple_white',
         font=dict(family=FONT, size=px(BASE_PT), color=BLACK),
         paper_bgcolor='white',
         plot_bgcolor='white',
         showlegend=legend,
-        margin=dict(l=4, r=8, t=6, b=bottom_px),
+        margin=dict(l=2, r=6, t=4, b=4),
     )
-    fig.update_xaxes(showgrid=False, zeroline=False, showline=True, linecolor=BLACK, linewidth=0.8, ticks='outside',
-                     ticklen=3, tickcolor=BLACK, tickfont=dict(size=px(SMALL_PT)), title_font=dict(size=px(BASE_PT)),
-                     automargin=True)
-    fig.update_yaxes(showgrid=False, zeroline=False, showline=True, linecolor=BLACK, linewidth=0.8, ticks='',
-                     tickfont=dict(size=px(SMALL_PT)), automargin=True)
+    axis = dict(showgrid=False, zeroline=False, showline=True, linecolor=AXIS, linewidth=0.6, automargin=True,
+                tickfont=dict(size=px(SMALL_PT)), title_font=dict(size=px(BASE_PT)))
+    fig.update_xaxes(ticks='outside', ticklen=2.5, tickwidth=0.6, tickcolor=AXIS, title_standoff=4, **axis)
+    fig.update_yaxes(ticks='', **axis)
     if legend:
-        # Legend above the plot (the journal allows top, bottom or inside, never at the right), without a box.
-        fig.update_layout(legend=dict(orientation='h', x=0, xanchor='left', y=1.0, yanchor='bottom', borderwidth=0,
-                                      bgcolor='rgba(0,0,0,0)', font=dict(size=px(SMALL_PT)), title_text='',
-                                      itemwidth=30, traceorder='normal', entrywidth=0.5, entrywidthmode='fraction'),
-                          margin=dict(t=46))
+        fig.update_layout(
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.0, yanchor='bottom', borderwidth=0,
+                        bgcolor='rgba(0,0,0,0)', font=dict(size=px(SMALL_PT)), title_text='', traceorder='normal',
+                        itemwidth=30, entrywidth=0.5, entrywidthmode='fraction'),
+            margin=dict(t=34),
+        )
     return fig
+
+
+def _bar_marker(colour: str) -> dict:
+    light = colour.lower() in {OTHER_ROAD_USER, LIGHT_ORANGE, OTHER, '#ffffff'}
+    return dict(color=colour, line=dict(color=OUTLINE if light else colour, width=0.5))
 
 
 def scenario_counts_figure(taxonomy_counts: pd.DataFrame) -> go.Figure:
@@ -114,14 +133,14 @@ def scenario_counts_figure(taxonomy_counts: pd.DataFrame) -> go.Figure:
 
     data = taxonomy_counts.sort_values('count', ascending=True)
     total = data['count'].sum()
-    labels = [wrap(scenario_label(v), 24) for v in data['scenario_class']]
+    labels = [wrap(scenario_label(v), 22) for v in data['scenario_class']]
     fig = go.Figure(go.Bar(
-        x=data['count'], y=labels, orientation='h', marker=dict(color=GREYS['dark'], line=dict(width=0)), width=0.65,
+        x=data['count'], y=labels, orientation='h', marker=_bar_marker(BLUE), width=0.6,
         text=[f'{c} ({100 * c / total:.1f}%)' for c in data['count']], textposition='outside', cliponaxis=False,
         textfont=dict(size=px(SMALL_PT), color=BLACK),
     ))
-    journal_layout(fig, 7.0)
-    fig.update_xaxes(title_text='Number of reports', range=[0, 360], dtick=100)
+    journal_layout(fig, 6.6)
+    fig.update_xaxes(title_text='Number of reports', range=[0, 360], tickvals=[0, 100, 200, 300])
     return fig
 
 
@@ -132,16 +151,14 @@ def attribution_figure(accountability: pd.DataFrame) -> go.Figure:
                                         fill_value=0)
     totals = counts.sum(axis=1).sort_values(ascending=True)
     counts = counts.loc[totals.index]
-    labels = [f'{wrap(scenario_label(s), 24)}<br>(n = {int(totals[s])})' for s in counts.index]
+    labels = [f'{wrap(scenario_label(s), 22)} ({int(totals[s])})' for s in counts.index]
     fig = go.Figure()
     for key, name, colour in ATTRIBUTION:
         share = 100 * counts.get(key, pd.Series(0, index=counts.index)) / totals
-        fig.add_trace(go.Bar(
-            x=share, y=labels, orientation='h', name=name, width=0.65,
-            marker=dict(color=colour, line=dict(color=BLACK, width=0.6)),
-        ))
-    fig.update_layout(barmode='stack', bargap=0.3)
-    journal_layout(fig, 9.6, legend=True)
+        fig.add_trace(go.Bar(x=share, y=labels, orientation='h', name=name, width=0.6, marker=_bar_marker(colour)))
+    fig.update_layout(barmode='stack')
+    journal_layout(fig, 7.6, legend=True)
+    fig.update_layout(margin=dict(r=10))
     fig.update_xaxes(title_text='Reports within scenario (%)', range=[0, 100.5], tickvals=[0, 20, 40, 60, 80, 100])
     return fig
 
@@ -150,117 +167,101 @@ def unavailability_figure(blind_spots: pd.DataFrame) -> go.Figure:
     """Figure 5: share of reports in which each field was unavailable after extraction."""
 
     data = blind_spots.sort_values('missing_rate', ascending=True).copy()
-    data['label'] = [wrap(BLIND_SPOT_LABELS.get(f, humanize_text(f)), 26) for f in data['field']]
+    data['label'] = [wrap(BLIND_SPOT_LABELS.get(f, humanize_text(f)), 24) for f in data['field']]
     fig = go.Figure()
     for scope, name, colour in [
-        ('report_context_post_extraction', 'Report field', GREYS['dark']),
-        ('online_enrichment_post_extraction', 'Online enrichment field', GREYS['white']),
+        ('report_context_post_extraction', 'Report field', BLUE),
+        ('online_enrichment_post_extraction', 'Online enrichment field', LIGHT_ORANGE),
     ]:
         part = data['scope'].eq(scope)
         fig.add_trace(go.Bar(
             x=[100 * r if p else None for r, p in zip(data['missing_rate'], part)], y=data['label'], orientation='h',
-            name=name, width=0.65, marker=dict(color=colour, line=dict(color=BLACK, width=0.6)),
+            name=name, width=0.6, marker=_bar_marker(colour),
             text=[f'{100 * r:.1f}%' if p else '' for r, p in zip(data['missing_rate'], part)],
             textposition='outside', cliponaxis=False, textfont=dict(size=px(SMALL_PT), color=BLACK),
         ))
     fig.update_layout(barmode='overlay')
-    journal_layout(fig, 9.2, legend=True)
+    journal_layout(fig, 8.4, legend=True)
     # Legend inside the plot, in the empty area beside the short bars at the bottom.
-    fig.update_layout(legend=dict(orientation='v', x=0.4, xanchor='left', y=0.04, yanchor='bottom', entrywidth=None),
-                      margin=dict(t=6))
+    fig.update_layout(legend=dict(orientation='v', x=0.42, xanchor='left', y=0.03, yanchor='bottom', entrywidth=None),
+                      margin=dict(t=4))
     fig.update_xaxes(title_text='Unavailable after extraction (%)', range=[0, 110], tickvals=[0, 20, 40, 60, 80, 100])
     return fig
 
 
-SANKEY_STAGES = [
-    ('who_group', 'Who', {'vehicle': 'Vehicle', 'NA': 'Not stated'}, 'Other'),
-    ('where_group', 'Where', {
-        'intersection_roadway': 'Intersection', 'intersection_two-way': 'Intersection',
-        'intersection_one-way': 'Intersection', 'non_intersection_roadway': 'Road segment',
-        'non_intersection_two-way': 'Road segment', 'non_intersection_one-way': 'Road segment'}, 'Other'),
-    ('what_group', 'What', {
-        'rear_end': 'Rear end', 'side_swipe': 'Side swipe', 'broadside': 'Broadside', 'head_on': 'Head on',
-        'object': 'Object', 'NA': 'Not stated'}, 'Other'),
-    ('when_group', 'When', {'morning': 'Morning', 'afternoon': 'Afternoon', 'evening': 'Evening', 'night': 'Night'},
-     'Unknown'),
-    ('why_group', 'Why', {'v2_or_other_road_user': 'Other road user', 'v1_or_av': 'AV',
-                          'weather_or_road': 'Weather'}, 'Other'),
-]
-WHY_SHADES = {'Other road user': GREYS['light'], 'AV': GREYS['black'], 'Weather': GREYS['mid'], 'Other': '#5c5c5c'}
+SANKEY_FIELDS = ['who_group', 'where_group', 'what_group', 'when_group', 'why_group']
+SANKEY_STAGES = ['Who', 'Where', 'What', 'When', 'Why']
 
 
-def _alpha(hex_colour: str, alpha: float) -> str:
+def _where_label(value: str) -> str:
+    """Same display rule as analysis._figure2_where_label: intersection and road segment, other locations kept."""
+
+    text = str(value).strip().lower().replace(' ', '_')
+    if text in {'', 'na', 'nan', 'none'}:
+        return 'unknown'
+    if text == 'intersection' or text.startswith('intersection_'):
+        return 'intersection'
+    if text in {'roadway', 'segment', 'road_segment'} or text.startswith('non_intersection_'):
+        return 'road_segment'
+    return text
+
+
+def _rgba(hex_colour: str, alpha: float) -> str:
     v = hex_colour.lstrip('#')
     return f'rgba({int(v[0:2], 16)},{int(v[2:4], 16)},{int(v[4:6], 16)},{alpha})'
 
 
-def sankey_figure(overview: pd.DataFrame) -> go.Figure:
-    """Figure 2: Who, Where, What, When and Why of every report, with flows shaded by the Why category."""
+def sankey_figure(overview: pd.DataFrame, *, min_count: int = 2, max_categories: int = 12) -> go.Figure:
+    """Figure 2: Who, Where, What, When and Why of every report, full text width, flows coloured by Why.
 
-    df = pd.DataFrame({
-        name: overview[field].fillna('NA').astype(str).map(lambda v, m=mapping, o=other: m.get(v, o))
-        for field, name, mapping, other in SANKEY_STAGES
-    })
-    stages = [s[1] for s in SANKEY_STAGES]
-    nodes, index = [], {}
-    for stage in stages:
-        order = df[stage].value_counts()
-        residual = [v for v in order.index if v in {'Other', 'Other or unclear', 'Not stated', 'Unknown'}]
-        ordered = [v for v in order.index if v not in residual] + residual
-        if stage == 'When':
-            # The small Unknown node goes on top so its label does not collide with the Why labels at the bottom.
-            ordered = [v for v in ordered if v == 'Unknown'] + [v for v in ordered if v != 'Unknown']
-        for value in ordered:
-            index[(stage, value)] = len(nodes)
-            nodes.append((stage, value))
-    source, target, value, colour = [], [], [], []
-    for a, b in zip(stages, stages[1:]):
-        flows = df.groupby([a, b, 'Why']).size()
-        for (va, vb, why), n in flows.items():
-            source.append(index[(a, va)])
-            target.append(index[(b, vb)])
-            value.append(int(n))
-            colour.append(_alpha(WHY_SHADES[why], 0.55))
-    node_colour = [WHY_SHADES[v] if s == 'Why' else GREYS['dark'] for s, v in nodes]
-    columns = {stage: i / (len(stages) - 1) for i, stage in enumerate(stages)}
-    # Fixed node positions: nodes are stacked in the given order with a constant gap, so small nodes keep their
-    # place and their labels do not collide. Plotly takes y as the node centre.
-    gap = 0.03
-    total = len(df)
-    ys = {}
-    for stage in stages:
-        members = [(i, v) for i, (s, v) in enumerate(nodes) if s == stage]
-        scale = 1 - gap * (len(members) - 1)
-        top = 0.0
-        for i, v in members:
-            h = (df[stage] == v).sum() / total * scale
-            ys[i] = top + h / 2
-            top += h + gap
-    fig = go.Figure(go.Sankey(
-        arrangement='fixed',
-        node=dict(label=[v for _, v in nodes], color=node_colour, pad=11, thickness=5,
-                  line=dict(color=BLACK, width=0.4),
-                  x=[min(max(columns[s], 0.001), 0.999) for s, _ in nodes],
-                  y=[min(max(ys[i], 0.001), 0.999) for i in range(len(nodes))]),
-        link=dict(source=source, target=target, value=value, color=colour),
-        textfont=dict(family=FONT, size=px(SMALL_PT), color=BLACK),
-    ))
-    journal_layout(fig, 10.5, bottom_px=24)
-    for stage, x in columns.items():
-        fig.add_annotation(text=f'<b>{stage}</b>', x=x, y=-0.02, xref='paper', yref='paper', showarrow=False,
-                           xanchor='center' if 0 < x < 1 else ('left' if x == 0 else 'right'), yanchor='top',
-                           font=dict(size=px(BASE_PT)))
-    fig.update_layout(margin=dict(l=4, r=4, t=4, b=24))
+    The flows and categories are those of the README 5W1H Sankey (same builder and settings); only the colours, font
+    and stage labels follow the journal style.
+    """
+
+    df = overview.copy()
+    df['where_group'] = df['where_group'].map(_where_label)
+    fig = build_sankey_figure(df, SANKEY_FIELDS, min_count=min_count, max_categories=max_categories,
+                              show_stage_headers=False)
+    sankey = fig.data[0]
+    labels = list(sankey.node.label)
+    why_colour = {'V2 or other road user': OTHER_ROAD_USER, 'V1 or AV': AV, 'Weather or road': ENVIRONMENT}
+    # Final-stage nodes are the targets of the last link set; colour flows by the Why node they end in.
+    stage_of = {}
+    for s, tgt in zip(sankey.link.source, sankey.link.target):
+        stage_of.setdefault(s, 0)
+        stage_of[tgt] = stage_of.get(s, 0) + 1
+    final_nodes = {i for i, st in stage_of.items() if st == len(SANKEY_FIELDS) - 1}
+    node_colour = ['#4d4d4d'] * len(labels)
+    for i in final_nodes:
+        node_colour[i] = why_colour.get(labels[i], OTHER)
+    # Original link colours encode the final category; map them to the new palette by the final node they lead to.
+    old_to_new = {}
+    for s, tgt, colour in zip(sankey.link.source, sankey.link.target, sankey.link.color):
+        if tgt in final_nodes:
+            old_to_new[colour] = why_colour.get(labels[tgt], OTHER)
+    link_colour = [_rgba(old_to_new.get(c, OTHER), 0.55) for c in sankey.link.color]
+    sankey.update(
+        node=dict(color=node_colour, pad=10, thickness=7, line=dict(color='#333333', width=0.3)),
+        link=dict(color=link_colour),
+        textfont=dict(family=FONT, size=px(BASE_PT), color=BLACK),
+    )
+    journal_layout(fig, 9.0, width_cm=PAGE_CM)
+    fig.update_layout(margin=dict(l=2, r=2, t=2, b=cm(0.55)))
+    for i, stage in enumerate(SANKEY_STAGES):
+        x = i / (len(SANKEY_STAGES) - 1)
+        fig.add_annotation(text=f'<b>{stage}</b>', x=x, y=0, xref='paper', yref='paper', yshift=-4, showarrow=False,
+                           xanchor='left' if i == 0 else ('right' if i == len(SANKEY_STAGES) - 1 else 'center'),
+                           yanchor='top', font=dict(size=px(BASE_PT)))
     return fig
 
 
 def export(fig: go.Figure, path: Path) -> None:
-    """Writes ``path`` as a 600 dpi PNG (7.6 cm wide) and an EPS file next to it."""
+    """Writes ``path`` as a 600 dpi PNG at its print size and an EPS file next to it."""
 
     from PIL import Image
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    scale = (WIDTH_CM / 2.54 * DPI) / WIDTH_PX
+    scale = (DPI / 2.54) / PX_PER_CM
     png = path.with_suffix('.png')
     fig.write_image(png, scale=scale)
     with Image.open(png) as im:
@@ -307,7 +308,7 @@ def make_report_crop(pdf_page_png: Path, out: Path, box: tuple[int, int, int, in
 
     with Image.open(pdf_page_png) as im:
         crop = im.convert('L').crop(box)
-    width = round(WIDTH_CM / 2.54 * DPI)
+    width = round(COLUMN_CM / 2.54 * DPI)
     crop = crop.resize((width, round(crop.height * width / crop.width)), Image.LANCZOS)
     out.parent.mkdir(parents=True, exist_ok=True)
     crop.save(out.with_suffix('.png'), dpi=(DPI, DPI))
