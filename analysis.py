@@ -74,6 +74,7 @@ from utils.research import (
     format_research_markdown,
 )
 from utils.sankey import apply_plot_filters, build_overview_summary, resolve_plot_fields
+import utils.paper_figures as paper_figures
 import utils.summary_plots as summary_plots
 from utils.figure_design import GRID as FIGURE_GRID, MISSING_COLOUR as FIGURE_MISSING_COLOUR, SERIES as FIGURE_SERIES
 
@@ -4856,6 +4857,16 @@ def main() -> int:
         'Interpretation ready findings',
         _build_interpretation_log(research_summary),
     )
+
+    # Figures of the paper in the journal format (one column, black and white), next to the README figures.
+    paper_dir = config.figures_dir / 'paper'
+    try:
+        written = paper_figures.write_paper_figures(output_dirs.base, paper_dir)
+        crop = paper_figures.report_crop_figure(config.input_csv.parent / 'Reports', paper_dir / 'figure1_report')
+        logger.info('Paper figures written to {} ({} files{}).', paper_dir, len(written),
+                    ', with Figure 1' if crop else ', Figure 1 skipped: report PDF or pdftoppm missing')
+    except Exception as exc:  # A failed export must not hide the analysis results.
+        logger.warning('Paper figures were not written: {}', exc)
 
     logger.info('Finished successfully.')
     return 0
