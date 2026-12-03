@@ -1,0 +1,68 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the article below."
+title: "llm-events: LLM-assisted analysis of California autonomous vehicle collision reports"
+type: software
+authors:
+  - family-names: Alam
+    given-names: Md Shadab
+    orcid: "https://orcid.org/0000-0001-9184-9963"
+    affiliation: Eindhoven University of Technology
+  - family-names: Zhang
+    given-names: Linghan
+    orcid: "https://orcid.org/0000-0001-8295-4024"
+    affiliation: Eindhoven University of Technology
+  - family-names: Li
+    given-names: Jiahui
+    orcid: "https://orcid.org/0009-0007-5129-0107"
+    affiliation: University of Georgia
+  - family-names: Dou
+    given-names: Fei
+    orcid: "https://orcid.org/0000-0003-4246-8616"
+    affiliation: University of Georgia
+  - family-names: Bazilinskyy
+    given-names: Pavlo
+    orcid: "https://orcid.org/0000-0001-9565-8240"
+    affiliation: Eindhoven University of Technology
+repository-code: "https://github.com/bazilinskyy/llm-events"
+keywords:
+  - autonomous vehicles
+  - traffic collision reports
+  - collision taxonomy
+  - evidence availability
+  - injury prevention
+  - large language models
+preferred-citation:
+  type: article
+  title: "Collision Patterns and Evidence Availability in 971 California Autonomous Vehicle Collision Reports"
+  authors:
+    - family-names: Alam
+      given-names: Md Shadab
+    - family-names: Zhang
+      given-names: Linghan
+    - family-names: Li
+      given-names: Jiahui
+    - family-names: Dou
+      given-names: Fei
+    - family-names: Bazilinskyy
+      given-names: Pavlo
+  journal: "Traffic Injury Prevention"
+  status: in-press
+  year: 2026
+references:
+  - type: dataset
+    title: "Supplementary material of the paper \"Collision Patterns and Evidence Availability in 971 California Autonomous Vehicle Collision Reports\""
+    authors:
+      - family-names: Alam
+        given-names: Md Shadab
+      - family-names: Zhang
+        given-names: Linghan
+      - family-names: Li
+        given-names: Jiahui
+      - family-names: Dou
+        given-names: Fei
+      - family-names: Bazilinskyy
+        given-names: Pavlo
+    publisher:
+      name: 4TU.ResearchData
+    doi: "10.4121/fcc7383e-6af1-4f1d-8b7b-757bc301cc9d"
+    year: 2026
